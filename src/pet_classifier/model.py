@@ -1,9 +1,9 @@
+import logging
+from pathlib import Path
+
 import torch
 from torch import nn
 from torchvision.models import ResNet18_Weights, resnet18
-
-import logging
-from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
