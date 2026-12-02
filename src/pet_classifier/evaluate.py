@@ -48,7 +48,7 @@ def predict_all(
     all_targets, all_preds = [], []
 
     for inputs, targets in tqdm(loader, desc="test", leave=False):
-        inputs.to(device)
+        inputs = inputs.to(device)
         outputs = model(inputs)  # [batch, num_classes]
         all_preds.append(outputs.argmax(dim=1).cpu())  # predicted class per image
         all_targets.append(targets)
