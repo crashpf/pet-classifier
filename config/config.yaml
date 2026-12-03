@@ -1,0 +1,11 @@
+# Paths
+data_dir: "data"
+output_path: "models/best.pt"
+
+# Training config
+epochs: 10
+batch_size: 32
+lr: 0.001
+freeze_backbone: true
+num_workers: 2
+seed: 42
