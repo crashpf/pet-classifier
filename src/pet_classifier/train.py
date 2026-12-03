@@ -249,7 +249,7 @@ def main() -> None:
 
     config = load_config(config_path=args.config)
     logger.info("Config: %s", config)
-    train(**config)
+    train(**config.model_dump())
 
 
 if __name__ == "__main__":
