@@ -17,29 +17,35 @@ def define_transformations(
     image_size: int = 224,
     resize_size: int = 256,
 ):
-    
-    train_transforms = transforms.Compose([
-        transforms.Resize(resize_size),
-        transforms.RandomResizedCrop(image_size, scale=(0.8, 1.0)),
-        transforms.RandomHorizontalFlip(p=0.5),
-        transforms.ColorJitter(brightness=0.1, contrast=0.1),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=mean, std=std),
-    ])
+
+    train_transforms = transforms.Compose(
+        [
+            transforms.Resize(resize_size),
+            transforms.RandomResizedCrop(image_size, scale=(0.8, 1.0)),
+            transforms.RandomHorizontalFlip(p=0.5),
+            transforms.ColorJitter(brightness=0.1, contrast=0.1),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=mean, std=std),
+        ]
+    )
 
     # Same resize as training, then a deterministic center crop, so objects
     # appear at a similar scale at train and test time.
-    test_transforms = transforms.Compose([
-        transforms.Resize(resize_size),
-        transforms.CenterCrop(image_size),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=mean, std=std),
-    ])
+    test_transforms = transforms.Compose(
+        [
+            transforms.Resize(resize_size),
+            transforms.CenterCrop(image_size),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=mean, std=std),
+        ]
+    )
 
     return train_transforms, test_transforms
 
 
-def _split_indices(n: int, val_fraction: float, seed: int) -> tuple[list[int], list[int]]:
+def _split_indices(
+    n: int, val_fraction: float, seed: int
+) -> tuple[list[int], list[int]]:
     """Shuffles [0, n-1] with a fixed seed and cuts it into train/val index lists.
 
     The dedicated generator means the split is identical on every run.
@@ -63,23 +69,23 @@ def get_dataloaders(
     # trainval_aug & trainval_plain contain the same images in the same order
     trainval_aug = OxfordIIITPet(
         root=data_dir,
-        split="trainval", 
+        split="trainval",
         target_types="category",
-        transform=train_transforms, 
+        transform=train_transforms,
         download=True,
     )
     trainval_plain = OxfordIIITPet(
-        root=data_dir, 
-        split="trainval", 
+        root=data_dir,
+        split="trainval",
         target_types="category",
-        transform=test_transforms, 
+        transform=test_transforms,
         download=True,
     )
     test_dataset = OxfordIIITPet(
-        root=data_dir, 
-        split="test", 
+        root=data_dir,
+        split="test",
         target_types="category",
-        transform=test_transforms, 
+        transform=test_transforms,
         download=True,
     )
     # Shuffle index numbers and split the list

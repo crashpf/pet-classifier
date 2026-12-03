@@ -14,7 +14,7 @@ def get_model(num_classes: int = 37, freeze_backbone: bool = True) -> nn.Module:
     its final fully connected layer to match the number of classes in our dataset.
     Args:
         - num_classes (int): Number of output classes in the dataset.
-        - freeze_backbone (bool): If True it freezes the pretrained backbone 
+        - freeze_backbone (bool): If True it freezes the pretrained backbone
             parameters so that only the new fully connected layer is trained.
             Switch to False if you want to fine-tune every model parameter.
             Defaults to True.
@@ -25,20 +25,25 @@ def get_model(num_classes: int = 37, freeze_backbone: bool = True) -> nn.Module:
             mind that the new fully connected layer needs to be trained.
     """
     if not isinstance(num_classes, int) or num_classes < 1:
-        raise ValueError(f"num_classes must be an integer greater than or equal 1, got {num_classes}")
-    
-    weights = ResNet18_Weights.DEFAULT 
+        raise ValueError(
+            f"num_classes must be an integer greater than or equal 1, got {num_classes}"
+        )
+
+    weights = ResNet18_Weights.DEFAULT
     model = resnet18(weights=weights)
 
-    if freeze_backbone: # If true then freeze the whole model
+    if freeze_backbone:  # If true then freeze the whole model
         for param in model.parameters():
             param.requires_grad = False
-    
+
     model.fc = nn.Linear(model.fc.in_features, num_classes)
     # param.requires_grad = True by default when we create a new nn.Module
     return model
 
-def load_model(checkpoint_path: Path, device: torch.device) -> tuple[nn.Module, list[str]]:
+
+def load_model(
+    checkpoint_path: Path, device: torch.device
+) -> tuple[nn.Module, list[str]]:
     """Rebuild the model from a checkpoint saved by train.save_checkpoint.
 
     Returns:
@@ -55,15 +60,22 @@ def load_model(checkpoint_path: Path, device: torch.device) -> tuple[nn.Module, 
 
     logger.info(
         "Loaded %s (epoch %d, val acc %.3f)",
-        checkpoint_path, checkpoint["epoch"], checkpoint["val_metrics"]["acc"],
+        checkpoint_path,
+        checkpoint["epoch"],
+        checkpoint["val_metrics"]["acc"],
     )
     return model, checkpoint["classes"]
 
+
 def main():
     print()
-    model = get_model(num_classes=37, freeze_backbone=True) # defaults
-    total_params = sum(p.numel() for p in model.parameters()) # total parameters of the model
-    trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad) # trainable parameters of the model
+    model = get_model(num_classes=37, freeze_backbone=True)  # defaults
+    total_params = sum(
+        p.numel() for p in model.parameters()
+    )  # total parameters of the model
+    trainable_params = sum(
+        p.numel() for p in model.parameters() if p.requires_grad
+    )  # trainable parameters of the model
     print(f"Total parameters: {total_params}")
     print(f"Trainable parameters: {trainable_params}")
 
@@ -71,6 +83,7 @@ def main():
     dummy_input = torch.randn(2, 3, 224, 224)
     output = model(dummy_input)
     print(f"Output shape: {output.shape}")
+
 
 if __name__ == "__main__":
     main()

@@ -28,6 +28,7 @@ def test_split_is_reproducible():
 
 # Slower tests: use the real dataset in data/.
 
+
 @pytest.fixture(scope="module")
 def dataloaders():
     """Build the dataloaders ONCE and share them with every test below.
@@ -41,8 +42,10 @@ def test_split_sizes(dataloaders):
     train_loader, val_loader, test_loader, classes = dataloaders
 
     assert len(classes) == 37
-    assert len(train_loader.dataset) + len(val_loader.dataset) == 3680  # whole trainval split
-    assert len(test_loader.dataset) == 3669 # test split
+    assert (
+        len(train_loader.dataset) + len(val_loader.dataset) == 3680
+    )  # whole trainval split
+    assert len(test_loader.dataset) == 3669  # test split
 
 
 def test_batch_shapes(dataloaders):

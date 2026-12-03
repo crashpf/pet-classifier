@@ -9,6 +9,7 @@ How to run:
     uv run python -m pet_classifier.train
 """
 
+import argparse
 import logging
 import random
 import time
@@ -20,6 +21,7 @@ from torch import nn
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
+from pet_classifier.config import load_config
 from pet_classifier.dataset import get_dataloaders
 from pet_classifier.model import get_model
 
@@ -33,7 +35,7 @@ def set_seed(seed: int) -> None:
     """
     random.seed(seed)
     np.random.seed(seed)
-    torch.manual_seed(seed) 
+    torch.manual_seed(seed)
 
 
 def get_device() -> torch.device:
@@ -179,16 +181,20 @@ def train(
 
     # Move the model to the device before creating the optimizer, so the
     # optimizer holds the parameters that actually live on that device.
-    model = get_model(num_classes=len(classes), freeze_backbone=freeze_backbone).to(device)
+    model = get_model(num_classes=len(classes), freeze_backbone=freeze_backbone).to(
+        device
+    )
     loss_fn = nn.CrossEntropyLoss()
 
     # Only pass parameters that can learn. With a frozen backbone that's just
     # the fc head (~19k of ~11M parameters).
     trainable_params = [p for p in model.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(trainable_params, lr=lr)
-    logger.info("Trainable parameters: %s", f"{sum(p.numel() for p in trainable_params):,}")
+    logger.info(
+        "Trainable parameters: %s", f"{sum(p.numel() for p in trainable_params):,}"
+    )
 
-    # Best validation result so far. -1.0 is lower than any real accuracy 
+    # Best validation result so far. -1.0 is lower than any real accuracy
     # so epoch 1 is guaranteed to become the first "best".
     best: dict[str, float] = {"acc": -1.0}
 
@@ -204,9 +210,12 @@ def train(
         # shows overfitting: train keeps improving while val stalls or gets worse.
         logger.info(
             "Epoch %d/%d | train loss %.4f acc %.3f | val loss %.4f acc %.3f | %.0fs",
-            epoch, epochs,
-            train_metrics["loss"], train_metrics["acc"],
-            val_metrics["loss"], val_metrics["acc"],
+            epoch,
+            epochs,
+            train_metrics["loss"],
+            train_metrics["acc"],
+            val_metrics["loss"],
+            val_metrics["acc"],
             time.perf_counter() - start,
         )
 
@@ -215,7 +224,9 @@ def train(
         # so after the loop the best weights exist only in the saved file.
         if val_metrics["acc"] > best["acc"]:
             best = {"epoch": epoch, **val_metrics}
-            save_checkpoint(output_path, model, classes, epoch, val_metrics, freeze_backbone)
+            save_checkpoint(
+                output_path, model, classes, epoch, val_metrics, freeze_backbone
+            )
             logger.info("New best val acc %.3f, saved to %s", best["acc"], output_path)
 
     logger.info("Best val acc %.3f at epoch %d", best["acc"], best["epoch"])
@@ -228,7 +239,17 @@ def main() -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s"
     )
-    train()
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--config", default="config/config.yaml", type=str, help="path to YAML config"
+    )
+
+    args = parser.parse_args()
+
+    config = load_config(config_path=args.config)
+    logger.info("Config: %s", config)
+    train(**config)
 
 
 if __name__ == "__main__":
