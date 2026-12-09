@@ -18,3 +18,7 @@ models/
 
 # Local enviroment variables
 .env
+
+# MLflow
+mlflow.db
+mlruns/

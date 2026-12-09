@@ -11,10 +11,12 @@ How to run:
 
 import argparse
 import logging
+import os
 import random
 import time
 from pathlib import Path
 
+import mlflow
 import numpy as np
 import torch
 from torch import nn
@@ -23,9 +25,13 @@ from tqdm import tqdm
 
 from pet_classifier.config import load_config
 from pet_classifier.dataset import get_dataloaders
-from pet_classifier.model import get_model
+from pet_classifier.model import get_model, load_model
 
 logger = logging.getLogger(__name__)
+
+# Use the MLFLOW_TRACKING_URI env var if it is set (Docker, a shared server),
+# otherwise fall back to a local SQLite file in the folder you run from.
+MLFLOW_TRACKING_URI = os.environ.get("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db")
 
 
 def set_seed(seed: int) -> None:
@@ -219,6 +225,14 @@ def train(
             time.perf_counter() - start,
         )
 
+        # Log epoch metrics to the active MLflow run
+        # {"train_loss", "train_acc", "val_loss", "val_acc"}.
+        epoch_metrics = {
+            **{f"train_{k}": v for k, v in train_metrics.items()},
+            **{f"val_{k}": v for k, v in val_metrics.items()},
+        }
+        mlflow.log_metrics(epoch_metrics, step=epoch)
+
         # Decide using validation accuracy only. If this epoch beats every earlier one,
         # overwrite the checkpoint. The model in memory keeps training afterwards,
         # so after the loop the best weights exist only in the saved file.
@@ -234,8 +248,6 @@ def train(
 
 
 def main() -> None:
-    # Configure logging here (the entry point), not at import time, so importing
-    # this module from elsewhere doesn't change that program's log output.
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s"
     )
@@ -249,8 +261,34 @@ def main() -> None:
 
     config = load_config(config_path=args.config)
     logger.info("Config: %s", config)
-    train(**config.model_dump())
 
+    mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
+    mlflow.set_experiment("pet-classifier")
+
+    with mlflow.start_run():
+        # Log mlflow params from config
+        mlflow.log_params(config.model_dump())
+        result = train(**config.model_dump())
+        # Log mlflow metrics
+        mlflow.log_metrics({
+            "best_val_acc": result["acc"],
+            "best_val_loss": result["loss"],
+            "best_epoch": result["epoch"],
+        })
+        # Log mlflow artifacts
+        mlflow.log_artifact(config.output_path)
+        mlflow.log_artifact(args.config)
+        # Log mlflow model
+        best_model, classes = load_model(config.output_path, torch.device("cpu"))
+        mlflow.pytorch.log_model(
+            best_model,
+            name="model",
+            registered_model_name="pet-classifier",
+            input_example=np.random.rand(1, 3, 224, 224).astype(np.float32),
+        )
+
+        # Log class indices
+        mlflow.log_dict({"classes": classes}, "classes.json")
 
 if __name__ == "__main__":
     main()

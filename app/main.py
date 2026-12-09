@@ -43,7 +43,6 @@ def predict_breed(file: UploadFile):
             status_code=400, detail="File is not a valid image"
         ) from None
 
-    
     predictions = predict(
         ml["model"], ml["classes"], image, ml["transform"], ml["device"]
     )

@@ -9,3 +9,5 @@ data/
 notebooks/
 reports/
 tests/
+**/mlflow.db
+mlruns/
