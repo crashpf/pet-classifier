@@ -11,7 +11,6 @@ How to run:
 
 import argparse
 import logging
-import os
 import random
 import time
 from pathlib import Path
@@ -25,13 +24,10 @@ from tqdm import tqdm
 
 from pet_classifier.config import load_config
 from pet_classifier.dataset import get_dataloaders
-from pet_classifier.model import get_model, load_model
+from pet_classifier.model import get_model, load_checkpoint
+from pet_classifier.registry import CHECKPOINT_DIR, MLFLOW_TRACKING_URI, MODEL_NAME
 
 logger = logging.getLogger(__name__)
-
-# Use the MLFLOW_TRACKING_URI env var if it is set (Docker, a shared server),
-# otherwise fall back to a local SQLite file in the folder you run from.
-MLFLOW_TRACKING_URI = os.environ.get("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db")
 
 
 def set_seed(seed: int) -> None:
@@ -270,25 +266,31 @@ def main() -> None:
         mlflow.log_params(config.model_dump())
         result = train(**config.model_dump())
         # Log mlflow metrics
-        mlflow.log_metrics({
-            "best_val_acc": result["acc"],
-            "best_val_loss": result["loss"],
-            "best_epoch": result["epoch"],
-        })
+        mlflow.log_metrics(
+            {
+                "best_val_acc": result["acc"],
+                "best_val_loss": result["loss"],
+                "best_epoch": result["epoch"],
+            }
+        )
         # Log mlflow artifacts
-        mlflow.log_artifact(config.output_path)
+        mlflow.log_artifact(config.output_path, artifact_path=CHECKPOINT_DIR)
         mlflow.log_artifact(args.config)
-        # Log mlflow model
-        best_model, classes = load_model(config.output_path, torch.device("cpu"))
+        # The model in train() ended on the last epoch; the best weights are only
+        # in the checkpoint, so rebuild from it. pickle (not the pt2 default) so
+        # the loaded model accepts any batch size and supports .eval().
+        best_model, classes = load_checkpoint(config.output_path, torch.device("cpu"))
         mlflow.pytorch.log_model(
             best_model,
             name="model",
-            registered_model_name="pet-classifier",
+            registered_model_name=MODEL_NAME,
             input_example=np.random.rand(1, 3, 224, 224).astype(np.float32),
+            serialization_format="pickle",
         )
 
-        # Log class indices
+        # Log class labels
         mlflow.log_dict({"classes": classes}, "classes.json")
+
 
 if __name__ == "__main__":
     main()

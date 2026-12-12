@@ -9,14 +9,16 @@ Produces:
     - per-breed precision / recall / F1 (logged + reports/classification_report.txt)
     - a confusion matrix image (reports/confusion_matrix.png)
 
-How to run (after training has created models/best.pt):
-    uv run python -m pet_classifier.evaluate
+How to run (pick the version from the MLflow UI's Models tab):
+    uv run python -m pet_classifier.evaluate --model-version 1
 """
 
+import argparse
 import logging
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import mlflow
 import numpy as np
 import torch
 from sklearn.metrics import (
@@ -29,7 +31,7 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from pet_classifier.dataset import get_dataloaders
-from pet_classifier.model import load_model
+from pet_classifier.registry import MLFLOW_TRACKING_URI, MODEL_NAME
 from pet_classifier.train import get_device
 
 logger = logging.getLogger(__name__)
@@ -70,9 +72,11 @@ def save_confusion_matrix(cm: np.ndarray, classes: list[str], path: Path) -> Non
 
 
 def run_evaluation(
-    checkpoint_path: str = "models/best.pt",
+    model: nn.Module,
+    classes: list[str],
+    device: torch.device,
     data_dir: str = "data",
-    output_dir: str = "reports",
+    output_dir: str | Path = "reports",
     batch_size: int = 32,
     num_workers: int = 2,
 ) -> dict[str, float]:
@@ -81,21 +85,16 @@ def run_evaluation(
     Returns:
         {"test_acc": accuracy in [0, 1]}
     """
-    checkpoint_path, output_dir = Path(checkpoint_path), Path(output_dir)
-    if not checkpoint_path.exists():
-        raise FileNotFoundError(
-            f"No checkpoint at {checkpoint_path}. Train first: "
-            "uv run python -m pet_classifier.train"
-        )
+    output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    device = get_device()
-    model, classes = load_model(checkpoint_path, device)
-
     # Only the test loader is needed; train/val were used during training.
-    _, _, test_loader, _ = get_dataloaders(
+    _, _, test_loader, dataset_classes = get_dataloaders(
         data_dir=data_dir, batch_size=batch_size, num_workers=num_workers
     )
+
+    if dataset_classes != classes:
+        raise ValueError("Class order of the dataset doesn't match the model's classes")
 
     y_true, y_pred = predict_all(model, test_loader, device)
 
@@ -112,7 +111,6 @@ def run_evaluation(
     (output_dir / "classification_report.txt").write_text(report)
 
     # 3. Confusion matrix: which breeds get mistaken for which.
-    #    cm[i, j] = how many images of true breed i were predicted as breed j.
     cm = confusion_matrix(y_true, y_pred)
     save_confusion_matrix(cm, classes, output_dir / "confusion_matrix.png")
     logger.info("Reports saved to %s/", output_dir)
@@ -124,7 +122,38 @@ def main() -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s"
     )
-    run_evaluation()
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--model-version",
+        type=int,
+        required=True,
+        help=f"registered version of '{MODEL_NAME}' to evaluate",
+    )
+    args = parser.parse_args()
+
+    mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
+
+    # Get the training run that produced this version
+    client = mlflow.MlflowClient()
+    version = client.get_model_version(MODEL_NAME, str(args.model_version))
+    run_id = version.run_id
+    logger.info("Evaluating %s v%d (run %s)", MODEL_NAME, args.model_version, run_id)
+
+    # Load exactly that version from above
+    device = get_device()
+    model = mlflow.pytorch.load_model(f"models:/{MODEL_NAME}/{args.model_version}")
+    model.to(device).eval()
+    classes = mlflow.artifacts.load_dict(f"runs:/{run_id}/classes.json")["classes"]
+
+    output_dir = Path("reports")
+    result = run_evaluation(model, classes, device, output_dir=output_dir)
+
+    # Reopen the training run instead of starting a new one
+    with mlflow.start_run(run_id=run_id):
+        mlflow.log_metrics(result)
+        mlflow.log_artifact(output_dir / "classification_report.txt")
+        mlflow.log_artifact(output_dir / "confusion_matrix.png")
 
 
 if __name__ == "__main__":

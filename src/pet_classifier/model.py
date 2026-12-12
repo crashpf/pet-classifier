@@ -41,7 +41,7 @@ def get_model(num_classes: int = 37, freeze_backbone: bool = True) -> nn.Module:
     return model
 
 
-def load_model(
+def load_checkpoint(
     checkpoint_path: Path, device: torch.device
 ) -> tuple[nn.Module, list[str]]:
     """Rebuild the model from a checkpoint saved by train.save_checkpoint.
