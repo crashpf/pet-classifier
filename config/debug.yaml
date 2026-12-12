@@ -1,0 +1,11 @@
+# Paths
+data_dir: "data"
+output_path: "models/test_2_epochs.pt"
+
+# Training config
+epochs: 2
+batch_size: 32
+lr: 0.001
+freeze_backbone: true
+num_workers: 2
+seed: 42
