@@ -10,7 +10,6 @@ from pet_classifier.inference import predict
 from pet_classifier.model import load_checkpoint
 from pet_classifier.train import get_device
 
-
 # Written by `python -m pet_classifier.export`; the API never talks to MLflow.
 MODEL_PATH = Path("models/champion.pt")
 MODEL_INFO_PATH = Path("models/champion.json")
@@ -22,7 +21,7 @@ ml = {}
 async def lifespan(app: FastAPI):
     ml["device"] = get_device()
     ml["model"], ml["classes"] = load_checkpoint(MODEL_PATH, ml["device"])
-    ml["info"] - json.loads(MODEL_INFO_PATH.read_text())
+    ml["info"] = json.loads(MODEL_INFO_PATH.read_text())
     _, ml["transform"] = define_transformations()  # (train, test): we need test
 
     yield
@@ -35,6 +34,7 @@ app = FastAPI(
     description="Predicts the breed of a cat or dog from an image",
     lifespan=lifespan,
 )
+
 
 # /health endpoint also returns what is being served
 @app.get("/health")

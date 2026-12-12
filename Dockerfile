@@ -7,7 +7,7 @@ WORKDIR /code
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-install-project --no-dev
 
-COPY COPY models/champion.pt models/champion.json models/
+COPY models/champion.pt models/champion.json models/
 COPY src/ src/
 COPY app/ app/
 
