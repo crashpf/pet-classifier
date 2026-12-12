@@ -11,7 +11,7 @@ from PIL import Image
 from torch import nn
 
 from pet_classifier.dataset import define_transformations
-from pet_classifier.model import load_model
+from pet_classifier.model import load_checkpoint
 from pet_classifier.train import get_device
 
 
@@ -62,7 +62,7 @@ def main() -> None:
 
     # Slow setup: done ONCE. A web API would do this at startup.
     device = get_device()
-    model, classes = load_model("models/best.pt", device)
+    model, classes = load_checkpoint("models/champion.pt", device)
     _, test_transform = define_transformations()  # reuse, never copy, the transforms
 
     image = Image.open(image_path)

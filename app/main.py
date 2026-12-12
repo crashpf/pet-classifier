@@ -1,12 +1,19 @@
+import json
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, UploadFile
 from PIL import Image, UnidentifiedImageError
 
 from pet_classifier.dataset import define_transformations
 from pet_classifier.inference import predict
-from pet_classifier.model import load_model
+from pet_classifier.model import load_checkpoint
 from pet_classifier.train import get_device
+
+
+# Written by `python -m pet_classifier.export`; the API never talks to MLflow.
+MODEL_PATH = Path("models/champion.pt")
+MODEL_INFO_PATH = Path("models/champion.json")
 
 ml = {}
 
@@ -14,7 +21,8 @@ ml = {}
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     ml["device"] = get_device()
-    ml["model"], ml["classes"] = load_model("models/best.pt", ml["device"])
+    ml["model"], ml["classes"] = load_checkpoint(MODEL_PATH, ml["device"])
+    ml["info"] - json.loads(MODEL_INFO_PATH.read_text())
     _, ml["transform"] = define_transformations()  # (train, test): we need test
 
     yield
@@ -28,10 +36,10 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-
+# /health endpoint also returns what is being served
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "model": ml["info"]}
 
 
 @app.post("/predict")
