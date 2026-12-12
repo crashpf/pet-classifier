@@ -26,7 +26,6 @@ version, and a **FastAPI** service that ships that exact version in a **Docker**
 - [API](#api)
 - [Testing](#testing)
 - [Design decisions](#design-decisions)
-- [Roadmap](#roadmap)
 
 ---
 
@@ -51,20 +50,16 @@ decision.
 | Staffordshire Bull Terrier | 0.622 | Leonberger | 0.990 |
 | Ragdoll | 0.716 | Japanese Chin | 0.990 |
 
-The two hardest breeds are both bull-terrier types that look very alike, so they are hard to tell
-apart even for people. The confusion matrix shows which breeds get mistaken for which (rows = true
-breed, columns = predicted):
+The two hardest breeds are both bull-terrier types that look very alike. The confusion matrix shows
+which breeds get mistaken for which (rows = true breed, columns = predicted):
 
 <p align="center">
   <img src="reports/confusion_matrix.png" alt="Confusion matrix on the test set" width="600">
 </p>
 
-The full per-breed precision, recall and F1 table is in
-[`reports/classification_report.txt`](reports/classification_report.txt).
-
-These numbers come from the baseline full training run. The model the API serves is whichever
-registered version holds `@champion`; its version and test accuracy are reported by `/health`
-(see [API](#api)).
+The full per-breed table is in
+[`reports/classification_report.txt`](reports/classification_report.txt). The model the API serves
+is whichever registered version holds `@champion`; `/health` reports its version and test accuracy.
 
 ---
 
@@ -127,10 +122,8 @@ fine-tune every layer.
 
 Each epoch trains on the train split, then measures the model on validation. The checkpoint
 (`output_path`, e.g. `models/best.pt`) is saved **only when validation accuracy beats the best
-epoch so far**, so it holds the best epoch rather than the last one.
-
-That local file is a working copy: the next run with the same `output_path` overwrites it. At the
-end of the run, a copy is logged to MLflow, where it is kept for good alongside the run's version.
+epoch so far**, so it holds the best epoch rather than the last one. At the end of the run a copy
+is logged to MLflow, where it is kept for good; the local file is just a working copy.
 
 ---
 
@@ -146,9 +139,7 @@ pet-classifier/
 ├── notebooks/
 │   ├── eda.ipynb             # dataset exploration
 │   └── inference.ipynb       # interactive predictions
-├── reports/                  # latest evaluation output
-│   ├── classification_report.txt
-│   └── confusion_matrix.png
+├── reports/                  # evaluation output of the baseline run
 ├── src/pet_classifier/
 │   ├── config.py             # YAML → validated TrainingConfig (Pydantic)
 │   ├── dataset.py            # transforms, splits, DataLoaders
@@ -163,50 +154,35 @@ pet-classifier/
 └── pyproject.toml            # dependencies (managed with uv)
 ```
 
-Not in git (created locally): `data/` (dataset), `models/` (training checkpoints, plus
-`champion.pt`/`champion.json` written by `export.py`), `mlflow.db` and `mlruns/` (MLflow tracking
-data).
+Not in git (created locally): `data/`, `models/`, `mlflow.db` and `mlruns/`.
 
 ---
 
 ## Quickstart
 
-**Requirements:** Python 3.12+ and [uv](https://docs.astral.sh/uv/). A GPU is optional; training
-runs on CPU too, just more slowly.
-
-Run every command from the **repo root**, because the MLflow store path is relative.
+**Requirements:** Python 3.12+ and [uv](https://docs.astral.sh/uv/). A GPU is optional. Run every
+command from the **repo root**, because the MLflow store path is relative.
 
 ```powershell
 # 1. Install dependencies
 uv sync
 
-# 2. Smoke test: a short run (downloads the dataset on the first run)
-uv run python -m pet_classifier.train --config config/debug.yaml
-
-# 3. Full training run
+# 2. Train (downloads the dataset on the first run); use config/debug.yaml for a quick test
 uv run python -m pet_classifier.train --config config/config.yaml
 
-# 4. Browse runs, metrics and models (http://127.0.0.1:5000)
+# 3. Browse runs, metrics and models (http://127.0.0.1:5000)
 uv run mlflow ui --backend-store-uri sqlite:///mlflow.db
 
-# 5. Evaluate a registered model version on the test set (N from the Models page)
+# 4. Evaluate a registered model version on the test set (N from the Models page)
 uv run python -m pet_classifier.evaluate --model-version N
 
-# 6. Promote it: in the UI, Models → pet-classifier → version N → Aliases → "champion"
+# 5. Promote it: in the UI, Models → pet-classifier → version N → Aliases → "champion"
 
-# 7. Export the champion to models/champion.pt + models/champion.json
+# 6. Export the champion to models/champion.pt + models/champion.json
 uv run python -m pet_classifier.export
 
-# 8. Predict a single image (uses models/champion.pt)
+# 7. Predict a single image (uses models/champion.pt)
 uv run python -m pet_classifier.inference path/to/image.jpg
-```
-
-Example output of step 8 (illustrative):
-
-```
-Beagle                         93.1%
-Basset Hound                   4.2%
-English Cocker Spaniel         1.0%
 ```
 
 ---
@@ -228,16 +204,13 @@ are rejected before training starts.
 | `num_workers` | int ≥ 0 | `2` | DataLoader worker processes |
 | `seed` | int | `42` | Seeds weight init, shuffling, augmentation and the train/val split |
 
-**Tip:** create one config file per experiment (e.g. `config/finetune.yaml`). Each run logs its
-config file, so you can always see exactly what was tried.
-
 ---
 
 ## Experiment tracking with MLflow
 
 Every training run is recorded in a local MLflow store: `mlflow.db` (SQLite metadata) and
-`mlruns/` (files). No server is needed. Python reads and writes the store directly, and
-`mlflow ui` is only a viewer.
+`mlruns/` (files). No server is needed; `mlflow ui` is only a viewer. To use another store, such as
+a shared server, set `MLFLOW_TRACKING_URI`.
 
 ### Experiment vs. registered model
 
@@ -261,7 +234,7 @@ flowchart LR
 - **Runs** hold everything about one training execution: params, metric curves, files, and later
   the test score.
 - **Versions** are the models themselves, numbered 1, 2, 3… Each one links back to the run that
-  produced it. Failed runs don't create a version, so version numbers don't match run order.
+  produced it.
 - **Aliases** such as `@champion` are movable names that point at exactly one version.
 
 ### What gets logged
@@ -271,58 +244,22 @@ flowchart LR
 | Start of run | All 8 config values | params |
 | Every epoch | `train_loss`, `train_acc`, `val_loss`, `val_acc` (step = epoch) | metrics (curves) |
 | End of training | `best_val_acc`, `best_val_loss`, `best_epoch` | metrics |
-| End of training | The best checkpoint (under `checkpoint/`) and the config YAML | artifacts |
-| End of training | The best model in MLflow format (pickle), registered as a new version of `pet-classifier`, with input/output signature | logged model |
-| End of training | `classes.json` (output index → breed name) | artifact |
+| End of training | The best checkpoint (under `checkpoint/`), the config YAML, `classes.json` | artifacts |
+| End of training | The best model, registered as a new version of `pet-classifier` | logged model |
 | `evaluate.py` | `test_acc`, `classification_report.txt`, `confusion_matrix.png`, added to the **training run** of the evaluated version | metrics + artifacts |
-
-The registered model is rebuilt from the **checkpoint**, not taken from memory. After the loop, the
-in-memory model holds the *last* epoch's weights, while the checkpoint holds the *best* epoch's.
-This keeps `best_val_acc` and the registered model consistent.
 
 ### From a version to a file: `registry.py`
 
 A version doesn't hold the checkpoint itself; it points to the run that does. `registry.py` follows
 that link, and keeps the storage conventions (registry name, tracking URI, artifact folder) in one
-place for `train.py`, `evaluate.py` and `export.py`:
+place:
 
 ```
 "champion" or 2 ──get_model_version()──► version (run_id) ──download_checkpoint()──► local .pt
 ```
 
-Downstream steps always take the checkpoint from the run's artifacts, never from `models/`, so
-they get that version's exact file even after later runs have overwritten the local copy.
-
-### Using a different tracking store
-
-The store defaults to `sqlite:///mlflow.db`. To point at another store, for example a shared MLflow
-server, set an environment variable:
-
-```powershell
-$env:MLFLOW_TRACKING_URI = "http://my-mlflow-server:5000"
-```
-
-### Querying runs from Python
-
-```python
-import mlflow
-
-mlflow.set_tracking_uri("sqlite:///mlflow.db")
-runs = mlflow.search_runs(
-    experiment_names=["pet-classifier"],
-    filter_string="attributes.status = 'FINISHED'",
-    order_by=["metrics.best_val_acc DESC"],
-)
-runs[
-    [
-        "run_id",
-        "params.lr",
-        "params.freeze_backbone",
-        "metrics.best_val_acc",
-        "metrics.test_acc",
-    ]
-]
-```
+Downstream steps take the checkpoint from the run's artifacts, never from `models/`, so they get
+that version's exact file even after later runs have overwritten the local copy.
 
 ---
 
@@ -342,44 +279,29 @@ flowchart TD
     H --> I["docker build + run"]
 ```
 
-1. **Train** one or more configs. Each finished run registers a new version.
-2. **Compare** runs in the UI using **validation** results only: sort by `best_val_acc` and overlay
-   curves with *Compare* to spot overfitting.
-3. **Find the version** of the chosen run: Models → `pet-classifier` → the version whose *source
-   run* is the one you picked.
-4. **Evaluate it once** on the test set. The results are attached to that run, next to its
-   validation metrics.
-5. **Promote** it by setting the alias `champion` on that version (Models → version → Aliases).
-   Promotion is manual on purpose: training only creates candidates. Setting the alias records the
-   decision in `mlflow.db`. It doesn't change a running service until the next deployment.
-6. **Export** with `python -m pet_classifier.export`. It resolves `@champion`, refuses versions
-   that were never evaluated, downloads that version's checkpoint, checks that it loads, and writes
-   `models/champion.pt` plus `models/champion.json` (version, run ID, `test_acc`, `best_val_acc`,
-   export time).
-7. **Build and run** the Docker image. It contains exactly the exported version.
-
-Export is needed once per release, after moving `@champion`. Training and evaluating don't need it.
+- **Compare** runs on **validation** results only; the test set is used once, on the chosen
+  version.
+- **Promotion is manual** on purpose: training only creates candidates. Moving `@champion` records
+  the decision but doesn't change a running service.
+- **Export** resolves `@champion`, refuses versions that were never evaluated, checks that the
+  checkpoint loads, and writes `models/champion.pt` plus `champion.json` (version, run ID,
+  `test_acc`, `best_val_acc`, export time). It's needed once per release.
 
 > **Why evaluate only once?** Every decision made by looking at a score fits that data a little.
-> Validation absorbs those decisions. The test set is valuable because no decision has been based
-> on it. Picking models by test score would make it a second validation set.
+> The test set is valuable because no decision has been based on it. Picking models by test score
+> would make it a second validation set.
 
 ---
 
 ## API
 
 The FastAPI service loads `models/champion.pt` once at startup and keeps it in memory. It needs
-neither `mlflow.db` nor `mlruns/` (both are excluded by `.dockerignore`), so the image is
-self-contained.
+neither `mlflow.db` nor `mlruns/`, so the Docker image is self-contained.
 
 ```powershell
-# Requires models/champion.pt + champion.json, so run export first
-uv run python -m pet_classifier.export
+uv run python -m pet_classifier.export      # creates models/champion.pt + champion.json
 
-# Run locally
-uv run fastapi dev app/main.py
-
-# Or with Docker
+uv run fastapi dev app/main.py              # run locally, or:
 docker build -t pet-classifier .
 docker run -p 8000:8000 pet-classifier
 ```
@@ -388,26 +310,8 @@ Interactive docs: http://127.0.0.1:8000/docs
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/health` | Liveness check, plus which model version is being served |
+| `GET` | `/health` | Liveness check, plus the contents of `champion.json` (which version is served) |
 | `POST` | `/predict` | Upload an image (`multipart/form-data`, field `file`) and get the top 3 breeds |
-
-`/health` returns the contents of `champion.json`, so you can tell what a running container serves
-without opening MLflow. Example (illustrative):
-
-```json
-{
-  "status": "ok",
-  "model": {
-    "model_name": "pet-classifier",
-    "alias": "champion",
-    "version": 2,
-    "run_id": "0778482dc66549459298644da274dd5c",
-    "test_acc": 0.882,
-    "best_val_acc": 0.899,
-    "exported_at": "2026-12-12T02:54:24+00:00"
-  }
-}
-```
 
 ```powershell
 curl.exe -X POST http://127.0.0.1:8000/predict -F "file=@my_dog.jpg"
@@ -426,22 +330,7 @@ Example response (illustrative):
 }
 ```
 
-Files that aren't valid images return `400 Bad Request`. Images in any colour mode (RGBA PNG,
-grayscale) are converted to RGB first.
-
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant A as FastAPI
-    participant M as Model (in memory)
-    Note over A,M: startup: load champion.pt (model + classes),<br/>champion.json and transforms once
-    C->>A: POST /predict (image)
-    A->>A: open image, convert to RGB, resize/crop/normalize
-    A->>M: forward pass
-    M-->>A: 37 scores
-    A->>A: softmax → top 3
-    A-->>C: JSON: breeds + probabilities
-```
+Files that aren't valid images return `400 Bad Request`.
 
 ---
 
@@ -469,35 +358,9 @@ MLflow runs.
 |---|---|
 | **Save the best epoch, not the last** | Later epochs can overfit. The checkpoint keeps the epoch with the highest validation accuracy. |
 | **Register the model from the checkpoint** | The in-memory model ends on the last epoch. Rebuilding from the checkpoint keeps the registered model and `best_val_acc` consistent. |
-| **MLflow calls live in `main()`, plus one line in the training loop** | Run setup belongs at the entry point. Per-epoch metrics only exist inside the loop. The ML functions stay framework-agnostic. |
 | **Evaluate a registry version, not a file** | `models/best.pt` is overwritten by every run with the same `output_path`. Evaluating version *N* guarantees the score belongs to the exact model that gets promoted. |
 | **Test results go into the training run** | Validation and test results sit side by side, so one page answers "how good is this model and how was it made?" |
-| **The registry picks the model; the checkpoint is what ships** | MLflow decides *which* version is the champion. Serving uses the plain checkpoint and `load_checkpoint`, the same loader used everywhere else. |
-| **Export at build time, not load from MLflow at startup** | The image contains one known file, so it is reproducible and needs no access to the tracking store. Moving `@champion` never silently changes a running container. Rollback = redeploy the previous image. |
-| **Export by alias, evaluate by version** | Evaluation tests a specific candidate; export ships whatever is promoted. The alias stays the single source of truth for production. |
-| **Export refuses unevaluated versions** | A version without `test_acc` was never tested, so it can't be shipped by accident. |
-| **`registry.py` owns the storage conventions** | Registry name, tracking URI and checkpoint location are written by one script and read by others, so they live in one module instead of being repeated. |
-| **Class-order check during evaluation** | The model's labels (from MLflow) and the test labels (from the dataset) come from different sources. A mismatch raises an error instead of producing a wrong report. |
+| **Export at build time, not load from MLflow at startup** | The image contains one known file, so it is reproducible and needs no access to the tracking store. Moving `@champion` never silently changes a running container. |
+| **Export by alias, evaluate by version** | Evaluation tests a specific candidate; export ships whatever is promoted, so the alias is the single source of truth for production. |
 | **Config validated with Pydantic** | Typos and invalid values fail immediately instead of hours into training. |
 | **Fixed-seed split** | Every run uses the same train/val split, so runs are comparable. |
-| **Frozen BatchNorm when the backbone is frozen** | The backbone runs in eval mode, so its pretrained ImageNet statistics don't drift on a small dataset. |
-
----
-
-## Roadmap
-
-- [x] **Serve the `@champion` model.** `export.py` resolves `@champion` to `models/champion.pt`
-      before `docker build`, so each image contains exactly one known model version.
-- [x] **One home for MLflow settings.** `registry.py` holds the tracking URI, registry name and
-      checkpoint location.
-- [ ] **One loading path.** `evaluate.py` still loads the MLflow-format model; switch it to
-      `download_checkpoint` + `load_checkpoint`, so it tests exactly the file that ships.
-- [ ] **Keep MLflow out of the API process.** `app/main.py` imports `get_device` from `train.py`,
-      which pulls in MLflow. Move `get_device` to `model.py`.
-- [ ] **Stop debug runs registering versions.** Add a `register_model` config flag (`false` in
-      `debug.yaml`).
-- [ ] **One-command release:** chain export and `docker build` (a script, Makefile target, or CI
-      job).
-- [ ] **Experiments:** full fine-tuning (`freeze_backbone: false`) with a lower learning rate,
-      longer training, and a stronger backbone.
-- [ ] **CI:** run `pytest` and `ruff` on every push.
